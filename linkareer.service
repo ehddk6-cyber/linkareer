@@ -1,0 +1,16 @@
+[Unit]
+Description=Linkareer Daily Crawler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/ehddk/ai/ai/ai/linkareer
+ExecStart=/usr/bin/python3 /home/ehddk/ai/ai/ai/linkareer/daily_scraper.py
+StandardOutput=append:/home/ehddk/ai/ai/ai/linkareer/cron.log
+StandardError=append:/home/ehddk/ai/ai/ai/linkareer/cron.log
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/ehddk/.Xauthority
+
+[Install]
+WantedBy=multi-user.target

@@ -26,18 +26,23 @@ def _load_existing_rows(filename: Path) -> tuple[list[dict[str, str]], set[str]]
         print("신규 수집을 시작합니다.")
         return [], set()
 
-    df_existing = pd.read_csv(filename)
-    url_column = next((column for column in LEGACY_URL_COLUMNS if column in df_existing.columns), None)
-    if url_column is None:
-        raise KeyError(f"CSV에 URL 컬럼이 없습니다. 확인된 컬럼: {list(df_existing.columns)}")
+    try:
+        df_existing = pd.read_csv(filename)
+        url_column = next((column for column in LEGACY_URL_COLUMNS if column in df_existing.columns), None)
+        if url_column is None:
+            print(f"CSV에 URL 컬럼이 없습니다. 확인된 컬럼: {list(df_existing.columns)}")
+            return [], set()
 
-    if url_column != URL_COLUMN:
-        df_existing = df_existing.rename(columns={url_column: URL_COLUMN})
+        if url_column != URL_COLUMN:
+            df_existing = df_existing.rename(columns={url_column: URL_COLUMN})
 
-    rows = df_existing.to_dict("records")
-    seen_urls = {str(url).strip() for url in df_existing[URL_COLUMN].dropna().tolist() if str(url).strip()}
-    print(f"기존 데이터 {len(seen_urls)}건을 불러왔습니다.")
-    return rows, seen_urls
+        rows = df_existing.to_dict("records")
+        seen_urls = {str(url).strip() for url in df_existing[URL_COLUMN].dropna().tolist() if str(url).strip()}
+        print(f"기존 데이터 {len(seen_urls)}건을 불러왔습니다.")
+        return rows, seen_urls
+    except Exception as e:
+        print(f"기존 파일을 불러오는 중 오류 발생: {e}")
+        return [], set()
 
 
 def _build_driver() -> webdriver.Chrome:
@@ -60,7 +65,19 @@ def _save_rows(rows: list[dict[str, str]], filename: Path) -> None:
     pd.DataFrame(rows).to_csv(filename, index=False, encoding="utf-8-sig")
 
 
-def upgrade_crawler(base_url: str, target_count: int = 100, start_page: int = 6) -> None:
+def _get_with_retry(driver: webdriver.Chrome, url: str, max_retries: int = 3) -> bool:
+    for i in range(max_retries):
+        try:
+            driver.get(url)
+            return True
+        except Exception as e:
+            wait_time = (i + 1) * 10 + random.uniform(1, 5)
+            print(f"페이지 로드 실패 ({i+1}/{max_retries}): {e}. {wait_time:.1f}초 후 재시도...")
+            time.sleep(wait_time)
+    return False
+
+
+def upgrade_crawler(base_url: str, target_count: int = 100, start_page: int = 1) -> None:
     cover_letters, seen_urls = _load_existing_rows(OUTPUT_FILE)
     driver = _build_driver()
     new_count = 0
@@ -70,7 +87,12 @@ def upgrade_crawler(base_url: str, target_count: int = 100, start_page: int = 6)
         while new_count < target_count:
             current_search_url = f"{base_url}&page={page}"
             print(f"\n--- {page}페이지 진입 중... ---")
-            driver.get(current_search_url)
+            
+            if not _get_with_retry(driver, current_search_url):
+                print(f"{page}페이지 로드 실패로 건너뜁니다.")
+                page += 1
+                continue
+                
             time.sleep(8)
 
             links = driver.find_elements(
@@ -95,7 +117,11 @@ def upgrade_crawler(base_url: str, target_count: int = 100, start_page: int = 6)
                     break
 
                 print(f"[{new_count + 1}/{target_count}] 수집: {url}")
-                driver.get(url)
+                
+                if not _get_with_retry(driver, url):
+                    print(f"상세 페이지 로드 실패: {url}")
+                    continue
+                    
                 time.sleep(random.uniform(6, 10))
 
                 try:
@@ -119,8 +145,8 @@ def upgrade_crawler(base_url: str, target_count: int = 100, start_page: int = 6)
                 _save_rows(cover_letters, OUTPUT_FILE)
 
             page += 1
-            if page > 30:
-                print("안전 장치에 따라 30페이지에서 종료합니다.")
+            if page > 100:
+                print("안전 장치에 따라 100페이지에서 종료합니다.")
                 break
     finally:
         driver.quit()
@@ -129,4 +155,4 @@ def upgrade_crawler(base_url: str, target_count: int = 100, start_page: int = 6)
 
 if __name__ == "__main__":
     SEARCH_URL = "https://linkareer.com/cover-letter/search?tab=public_institutions&sort=PASSED_AT"
-    upgrade_crawler(SEARCH_URL, target_count=100, start_page=6)
+    upgrade_crawler(SEARCH_URL, target_count=100, start_page=1)
