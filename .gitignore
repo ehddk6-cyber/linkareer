@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+*.log
+last_run_date.txt
+*:Zone.Identifier
