@@ -66,7 +66,7 @@ def crawl_linkareer(search_url):
 
         if cover_letters:
             df = pd.DataFrame(cover_letters)
-            filename = BASE_DIR / 'linkareer_results.csv'
+            filename = BASE_DIR / 'linkareer.csv'
             df.to_csv(filename, index=False, encoding='utf-8-sig')
             print(f"\nSaved {len(cover_letters)} items to {filename}")
         else:

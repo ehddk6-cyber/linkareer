@@ -18,16 +18,22 @@ CONTENT_COLUMN = "자소서본문"
 URL_COLUMN = "출처URL"
 LEGACY_URL_COLUMNS = [URL_COLUMN, "異쒖쿂URL"]
 BASE_DIR = Path(__file__).resolve().parent
-OUTPUT_FILE = BASE_DIR / "linkareer_results.csv"
+OUTPUT_FILE = BASE_DIR / "linkareer.csv"
+LEGACY_OUTPUT_FILE = BASE_DIR / "linkareer_results.csv"
 
 
 def _load_existing_rows(filename: Path) -> tuple[list[dict[str, str]], set[str]]:
-    if not filename.exists():
+    source_files = [path for path in [filename, LEGACY_OUTPUT_FILE] if path.exists()]
+    if not source_files:
         print("신규 수집을 시작합니다.")
         return [], set()
 
     try:
-        df_existing = pd.read_csv(filename)
+        frames: list[pd.DataFrame] = []
+        for source_file in source_files:
+            frames.append(pd.read_csv(source_file))
+
+        df_existing = pd.concat(frames, ignore_index=True)
         url_column = next((column for column in LEGACY_URL_COLUMNS if column in df_existing.columns), None)
         if url_column is None:
             print(f"CSV에 URL 컬럼이 없습니다. 확인된 컬럼: {list(df_existing.columns)}")
@@ -36,9 +42,16 @@ def _load_existing_rows(filename: Path) -> tuple[list[dict[str, str]], set[str]]
         if url_column != URL_COLUMN:
             df_existing = df_existing.rename(columns={url_column: URL_COLUMN})
 
+        if URL_COLUMN in df_existing.columns:
+            df_existing = df_existing.drop_duplicates(subset=[URL_COLUMN], keep="first")
+
         rows = df_existing.to_dict("records")
         seen_urls = {str(url).strip() for url in df_existing[URL_COLUMN].dropna().tolist() if str(url).strip()}
         print(f"기존 데이터 {len(seen_urls)}건을 불러왔습니다.")
+
+        if filename != LEGACY_OUTPUT_FILE:
+            _save_rows(rows, filename)
+
         return rows, seen_urls
     except Exception as e:
         print(f"기존 파일을 불러오는 중 오류 발생: {e}")
@@ -50,6 +63,8 @@ def _build_driver() -> webdriver.Chrome:
     chrome_options.add_argument("--headless=new")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
+    chrome_options.add_argument("--remote-debugging-port=9222")
+    chrome_options.add_argument("--disable-gpu")
     chrome_options.add_argument("--window-size=1920,1080")
     chrome_options.add_argument(
         "user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

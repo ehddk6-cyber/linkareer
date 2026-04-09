@@ -7,10 +7,10 @@ BASE_DIR = Path(__file__).resolve().parent
 file_windows = Path(
     os.environ.get(
         "LINKAREER_WINDOWS_CSV",
-        "/mnt/c/Users/master/Downloads/ai/selfintro_mvp/linkareer/linkareer_results.csv",
+        "/mnt/c/Users/master/Downloads/ai/selfintro_mvp/linkareer/linkareer.csv",
     )
 )
-file_wsl = BASE_DIR / "linkareer_results.csv"
+file_wsl = BASE_DIR / "linkareer.csv"
 
 try:
     print("파일을 불러오는 중...")

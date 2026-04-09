@@ -12,11 +12,22 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 
 def upgrade_crawler(base_url, target_count=65):
-    filename = BASE_DIR / 'linkareer_results.csv'
+    filename = BASE_DIR / 'linkareer.csv'
+    legacy_filename = BASE_DIR / 'linkareer_results.csv'
+
+    existing_frames = []
     if os.path.exists(filename):
-        df_existing = pd.read_csv(filename)
-        seen_urls = set(df_existing['출처URL'].tolist())
+        existing_frames.append(pd.read_csv(filename))
+    if os.path.exists(legacy_filename):
+        existing_frames.append(pd.read_csv(legacy_filename))
+
+    if existing_frames:
+        df_existing = pd.concat(existing_frames, ignore_index=True)
+        if '출처URL' in df_existing.columns:
+            df_existing = df_existing.drop_duplicates(subset=['출처URL'], keep='first')
+        seen_urls = set(df_existing['출처URL'].dropna().tolist())
         cover_letters = df_existing.to_dict('records')
+        pd.DataFrame(cover_letters).to_csv(filename, index=False, encoding='utf-8-sig')
         print(f"기존 데이터 {len(seen_urls)}개 로드 완료.")
     else:
         seen_urls = set()
